@@ -825,7 +825,8 @@ bool DatabaseManager::createAppointment(int patientId, const QString &patientNam
     QSqlQuery query;
     query.prepare("INSERT INTO T_RDV (RDV_TYPE, RDV_PATIENTNAME, RDV_PATIENT_ID, RDV_DOCTORLOGIN, RDV_DATE, "
                    "RDV_STARTTIME, RDV_DURATION, RDV_NOTES) "
-                   "VALUES ('patient', :patientName, :patientId, :doctorLogin, :date, :startTime, :duration, :notes)");
+                   "VALUES ('patient', :patientName, :patientId, :doctorLogin, :date, :startTime, :duration, "
+                   "COALESCE(:notes, ''))");
     query.bindValue(":patientName", patientName.trimmed());
     query.bindValue(":patientId", patientId);
     query.bindValue(":doctorLogin", doctorLogin);
@@ -859,7 +860,7 @@ bool DatabaseManager::createOtherAppointment(const QString &label, const QString
     QSqlQuery query;
     query.prepare("INSERT INTO T_RDV (RDV_TYPE, RDV_PATIENTNAME, RDV_DOCTORLOGIN, RDV_DATE, RDV_STARTTIME, "
                    "RDV_DURATION, RDV_NOTES) "
-                   "VALUES ('autre', :label, :doctorLogin, :date, :startTime, :duration, :notes)");
+                   "VALUES ('autre', :label, :doctorLogin, :date, :startTime, :duration, COALESCE(:notes, ''))");
     query.bindValue(":label", label.trimmed());
     query.bindValue(":doctorLogin", doctorLogin);
     query.bindValue(":date", date);
@@ -910,9 +911,10 @@ bool DatabaseManager::createPatient(const QString &firstName, const QString &las
         return false;
     }
 
+    // COALESCE : Qt envoie NULL pour une QString nulle, que les colonnes NOT NULL refusent.
     QSqlQuery query;
     query.prepare("INSERT INTO T_PATIENT (PAT_FIRSTNAME, PAT_LASTNAME, PAT_BIRTHDATE, PAT_PHONE, PAT_SEX, PAT_PATH) "
-                   "VALUES (:firstName, :lastName, :birthDate, :phone, :sex, :path)");
+                   "VALUES (:firstName, :lastName, :birthDate, :phone, COALESCE(:sex, ''), COALESCE(:path, ''))");
     query.bindValue(":firstName", firstName.trimmed());
     query.bindValue(":lastName", lastName.trimmed());
     query.bindValue(":birthDate", birthDate.trimmed());
@@ -963,7 +965,8 @@ bool DatabaseManager::updatePatientDetails(int patientId, const QString &sex, co
     }
 
     QSqlQuery query;
-    query.prepare("UPDATE T_PATIENT SET PAT_SEX = :sex, PAT_PATH = :path WHERE PAT_ID = :id");
+    query.prepare("UPDATE T_PATIENT SET PAT_SEX = COALESCE(:sex, ''), PAT_PATH = COALESCE(:path, '') "
+                   "WHERE PAT_ID = :id");
     query.bindValue(":sex", sex);
     query.bindValue(":path", path.trimmed());
     query.bindValue(":id", patientId);
@@ -1019,6 +1022,28 @@ QList<ConsultationRecord> DatabaseManager::getConsultationsForPatient(int patien
     }
 
     return consultations;
+}
+
+int DatabaseManager::countConsultations(const QString &date, const QStringList &doctorLogins)
+{
+    if (doctorLogins.isEmpty()) {
+        return 0;
+    }
+
+    QStringList placeholders;
+    for (int i = 0; i < doctorLogins.size(); ++i) {
+        placeholders << QString(":doctor%1").arg(i);
+    }
+
+    QSqlQuery query;
+    query.prepare("SELECT COUNT(*) FROM T_CONSULTATION WHERE CSL_DATE = :date AND CSL_DOCTOR_LOGIN IN (" +
+                   placeholders.join(",") + ")");
+    query.bindValue(":date", date);
+    for (int i = 0; i < doctorLogins.size(); ++i) {
+        query.bindValue(placeholders[i], doctorLogins[i]);
+    }
+
+    return query.exec() && query.next() ? query.value(0).toInt() : 0;
 }
 
 bool DatabaseManager::createConsultation(int appointmentId, int patientId, const QString &doctorLogin,

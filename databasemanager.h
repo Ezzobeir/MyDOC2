@@ -143,6 +143,7 @@ public:
                                       QString &errorMessage);
 
     static QList<ConsultationRecord> getConsultationsForPatient(int patientId);
+    static int countConsultations(const QString &date, const QStringList &doctorLogins);
     // Mineur/majeur, première et dernière consultation, id du médecin sont calculés à l'enregistrement.
     static bool createConsultation(int appointmentId, int patientId, const QString &doctorLogin,
                                     const QString &date, const QString &motif, const QString &diagnostic,

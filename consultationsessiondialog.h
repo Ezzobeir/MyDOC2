@@ -7,9 +7,6 @@
 #include "databasemanager.h"
 
 class OllamaClient;
-class VoiceRecorder;
-class WhisperTranscriber;
-class QTimer;
 class QLineEdit;
 class QListWidget;
 class QTextBrowser;
@@ -35,13 +32,8 @@ private slots:
     void onAssistantSendClicked();
     void onAssistantReply(const QString &reply, const QJsonObject &fields);
     void onAssistantFailed(const QString &message);
-    void onVoiceClicked();
-    void onVoiceTranscribed(const QString &text);
-    void onVoiceFailed(const QString &message);
 
 private:
-    void stopRecording();
-    void resetVoiceButton();
     void setupUi();
     QJsonObject currentFormState() const;
     QStringList applyAssistantFields(const QJsonObject &fields);
@@ -73,11 +65,6 @@ private:
     QTextBrowser *chatLog;
     QLineEdit *chatInput;
     QPushButton *chatSendButton;
-
-    VoiceRecorder *m_recorder;
-    WhisperTranscriber *m_transcriber;
-    QTimer *m_recordingLimit;
-    QPushButton *voiceButton;
 };
 
 #endif // CONSULTATIONSESSIONDIALOG_H

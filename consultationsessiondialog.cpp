@@ -3,16 +3,11 @@
 #include "ollamaclient.h"
 #include "numberparse.h"
 #include "prescriptiondialog.h"
-#include "voicerecorder.h"
-#include "whispertranscriber.h"
+#include "voiceinputbutton.h"
 
-#include <QCoreApplication>
 #include <QDate>
 #include <QDateTime>
-#include <QDir>
-#include <QFile>
 #include <QFileInfo>
-#include <QTimer>
 #include <QFormLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
@@ -169,21 +164,15 @@ void ConsultationSessionDialog::setupUi()
     connect(chatSendButton, &QPushButton::clicked, this, &ConsultationSessionDialog::onAssistantSendClicked);
 
     // Saisie vocale : le texte reconnu est placé dans le champ, le médecin le relit avant d'envoyer.
-    m_recorder = new VoiceRecorder(this);
-    m_transcriber = new WhisperTranscriber(this);
-    connect(m_transcriber, &WhisperTranscriber::transcribed, this, &ConsultationSessionDialog::onVoiceTranscribed);
-    connect(m_transcriber, &WhisperTranscriber::failed, this, &ConsultationSessionDialog::onVoiceFailed);
-
-    m_recordingLimit = new QTimer(this);
-    m_recordingLimit->setSingleShot(true);
-    m_recordingLimit->setInterval(60000);
-    connect(m_recordingLimit, &QTimer::timeout, this, &ConsultationSessionDialog::stopRecording);
-
-    voiceButton = new QPushButton(this);
-    voiceButton->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
-    voiceButton->setVisible(VoiceRecorder::isSupported());
-    connect(voiceButton, &QPushButton::clicked, this, &ConsultationSessionDialog::onVoiceClicked);
-    resetVoiceButton();
+    VoiceInputButton *voiceButton = new VoiceInputButton(this);
+    connect(voiceButton, &VoiceInputButton::textReady, this, [this](const QString &text) {
+        // Ajouté à la suite de ce qui est déjà saisi, sans envoi automatique.
+        const QString existing = chatInput->text().trimmed();
+        chatInput->setText(existing.isEmpty() ? text : existing + " " + text);
+        chatInput->setFocus();
+    });
+    connect(voiceButton, &VoiceInputButton::failed, this,
+            [this](const QString &message) { appendChat("Assistant", message); });
 
     QHBoxLayout *chatInputLayout = new QHBoxLayout;
     chatInputLayout->addWidget(chatInput);
@@ -203,7 +192,7 @@ void ConsultationSessionDialog::setupUi()
     setLayout(rootLayout);
 
     // Pas de bouton par défaut : sinon Entrée dans un champ (ou dans le chat) ouvre aussi l'ordonnance.
-    for (QPushButton *button : {prescriptionButton, finishButton, interruptButton, chatSendButton, voiceButton}) {
+    for (QPushButton *button : {prescriptionButton, finishButton, interruptButton, chatSendButton}) {
         button->setAutoDefault(false);
     }
     resize(1020, 720);
@@ -322,82 +311,6 @@ void ConsultationSessionDialog::onAssistantFailed(const QString &message)
     chatSendButton->setEnabled(true);
     chatSendButton->setText("Envoyer");
 
-    appendChat("Assistant", message);
-}
-
-void ConsultationSessionDialog::onVoiceClicked()
-{
-    if (m_recorder->isRecording()) {
-        stopRecording();
-        return;
-    }
-
-    // Vérifié avant de parler, pour ne pas faire dicter inutilement.
-    QString problem = m_transcriber->configurationProblem();
-    if (!problem.isEmpty() || !m_recorder->start(problem)) {
-        appendChat("Assistant", problem);
-        return;
-    }
-
-    voiceButton->setText("⏹ Arrêter");
-    voiceButton->setStyleSheet("background-color: #B91C1C;");
-    m_recordingLimit->start();
-}
-
-void ConsultationSessionDialog::stopRecording()
-{
-    if (!m_recorder->isRecording()) {
-        return;
-    }
-    m_recordingLimit->stop();
-
-    const QString wavPath =
-        QDir::temp().filePath(QString("mydoc-voix-%1.wav").arg(QCoreApplication::applicationPid()));
-    QString errorMessage;
-    if (!m_recorder->stop(wavPath, errorMessage)) {
-        QFile::remove(wavPath);
-        onVoiceFailed(errorMessage);
-        return;
-    }
-
-    // Sur un silence, Whisper invente du texte : on ne le lui envoie pas.
-    const double level = VoiceRecorder::peakLevel(wavPath);
-    if (level >= 0 && level < 0.015) {
-        QFile::remove(wavPath);
-        onVoiceFailed("Aucun son capté. Vérifiez le micro et son volume dans les paramètres de Windows.");
-        return;
-    }
-
-    voiceButton->setStyleSheet(QString());
-    voiceButton->setText("Transcription…");
-    voiceButton->setEnabled(false);
-    m_transcriber->transcribe(wavPath);
-}
-
-void ConsultationSessionDialog::resetVoiceButton()
-{
-    voiceButton->setStyleSheet(QString());
-    voiceButton->setText("🎤 Parler");
-    voiceButton->setEnabled(true);
-}
-
-void ConsultationSessionDialog::onVoiceTranscribed(const QString &text)
-{
-    resetVoiceButton();
-    if (text.isEmpty()) {
-        appendChat("Assistant", "Aucune parole reconnue. Réessayez.");
-        return;
-    }
-
-    // Ajouté à la suite de ce qui est déjà saisi, sans envoi automatique.
-    const QString existing = chatInput->text().trimmed();
-    chatInput->setText(existing.isEmpty() ? text : existing + " " + text);
-    chatInput->setFocus();
-}
-
-void ConsultationSessionDialog::onVoiceFailed(const QString &message)
-{
-    resetVoiceButton();
     appendChat("Assistant", message);
 }
 

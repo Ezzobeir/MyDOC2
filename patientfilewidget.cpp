@@ -29,6 +29,41 @@ PatientFileWidget::PatientFileWidget(const QString &currentLogin, UserRole curre
     refreshPatientList();
 }
 
+void PatientFileWidget::focusSearch()
+{
+    searchEdit->clear();
+    searchEdit->setFocus();
+}
+
+void PatientFileWidget::selectPatient(int patientId)
+{
+    searchEdit->clear();
+    refreshPatientList();
+    for (int i = 0; i < m_filteredPatients.size(); ++i) {
+        if (m_filteredPatients[i].id == patientId) {
+            patientListWidget->setCurrentRow(i);
+            break;
+        }
+    }
+}
+
+void PatientFileWidget::showEvent(QShowEvent *event)
+{
+    QWidget::showEvent(event);
+
+    const int row = patientListWidget->currentRow();
+    const int selectedId = row >= 0 && row < m_filteredPatients.size() ? m_filteredPatients[row].id : -1;
+
+    refreshPatientList();
+
+    for (int i = 0; i < m_filteredPatients.size(); ++i) {
+        if (m_filteredPatients[i].id == selectedId) {
+            patientListWidget->setCurrentRow(i);
+            break;
+        }
+    }
+}
+
 QList<UserRecord> PatientFileWidget::visibleDoctors() const
 {
     QList<UserRecord> result;

@@ -131,6 +131,22 @@ QString OllamaClient::configurationProblem() const
     return QString();
 }
 
+void OllamaClient::checkAvailability()
+{
+    if (!configurationProblem().isEmpty()) {
+        emit availabilityChecked(false);
+        return;
+    }
+
+    QNetworkRequest request(QUrl(host() + "/api/version"));
+    request.setTransferTimeout(3000);
+    QNetworkReply *reply = m_network.get(request);
+    connect(reply, &QNetworkReply::finished, this, [this, reply]() {
+        reply->deleteLater();
+        emit availabilityChecked(reply->error() == QNetworkReply::NoError);
+    });
+}
+
 void OllamaClient::sendMessage(const QString &doctorText, const QJsonObject &formState)
 {
     if (m_pending) {
@@ -154,27 +170,76 @@ void OllamaClient::sendMessage(const QString &doctorText, const QJsonObject &for
     }
     messages.append(QJsonObject{{"role", "user"}, {"content", userContent}});
 
+    m_pendingDoctorText = doctorText;
+    m_structured = false;
+    post(messages, responseSchema());
+}
+
+void OllamaClient::sendStructured(const QString &systemPrompt, const QString &userText, const QJsonObject &schema)
+{
+    if (m_pending) {
+        return;
+    }
+
+    const QString problem = configurationProblem();
+    if (!problem.isEmpty()) {
+        emit requestFailed(problem);
+        return;
+    }
+
+    m_structured = true;
+    post(QJsonArray{QJsonObject{{"role", "system"}, {"content", systemPrompt}},
+                    QJsonObject{{"role", "user"}, {"content", userText}}},
+         schema);
+}
+
+void OllamaClient::preload()
+{
+    if (!configurationProblem().isEmpty()) {
+        return;
+    }
+
+    // Mêmes options qu'une vraie demande, sinon Ollama rechargerait le modèle à la première.
+    const QJsonObject body{{"model", model()}, {"keep_alive", "30m"}, {"options", modelOptions()}};
+    QNetworkRequest request(QUrl(host() + "/api/generate"));
+    request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
+    request.setTransferTimeout(kRequestTimeoutMs);
+    QNetworkReply *reply = m_network.post(request, QJsonDocument(body).toJson(QJsonDocument::Compact));
+    connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
+}
+
+QJsonObject OllamaClient::modelOptions() const
+{
     QJsonObject options{{"temperature", 0}, {"num_ctx", 8192}};
     if (!useGpu()) {
         // Calcul sur le processeur : plus lent, mais évite les plantages CUDA de certains pilotes NVIDIA.
         options.insert("num_gpu", 0);
     }
+    return options;
+}
 
+bool OllamaClient::isLocalServer() const
+{
+    const QString name = QUrl(host()).host();
+    return name == "127.0.0.1" || name == "localhost" || name == "::1";
+}
+
+void OllamaClient::post(const QJsonArray &messages, const QJsonObject &schema)
+{
     const QJsonObject body{
         {"model", model()},
         {"messages", messages},
         {"stream", false},
         // Pas de phase de réflexion : trop lent pour de la saisie, et la sortie est contrainte par le schéma.
         {"think", false},
-        {"format", responseSchema()},
+        {"format", schema},
         {"keep_alive", "30m"},
-        {"options", options}};
+        {"options", modelOptions()}};
 
     QNetworkRequest request(QUrl(host() + "/api/chat"));
     request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
     request.setTransferTimeout(kRequestTimeoutMs);
 
-    m_pendingDoctorText = doctorText;
     m_pending = m_network.post(request, QJsonDocument(body).toJson(QJsonDocument::Compact));
     connect(m_pending, &QNetworkReply::finished, this, &OllamaClient::onFinished);
 }
@@ -231,6 +296,10 @@ void OllamaClient::onFinished()
 
     QJsonParseError parseError;
     const QJsonObject result = QJsonDocument::fromJson(text.toUtf8(), &parseError).object();
+    if (m_structured && parseError.error == QJsonParseError::NoError && !result.isEmpty()) {
+        emit structuredReceived(result);
+        return;
+    }
     if (parseError.error != QJsonParseError::NoError || !result.contains("reply")) {
         emit requestFailed("Réponse de l'assistant illisible.");
         return;

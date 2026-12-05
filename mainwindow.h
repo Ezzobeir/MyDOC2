@@ -27,6 +27,7 @@ private slots:
 
 private:
     void setupNavigation();
+    void refreshCurrentPage();
 
     Ui::MainWindow *ui;
     QString m_currentLogin;
@@ -35,5 +36,6 @@ private:
 
     class QListWidget *sidebarMenu;
     class QStackedWidget *contentStack;
+    class AssistantPanel *assistantPanel;
 };
 #endif // MAINWINDOW_H

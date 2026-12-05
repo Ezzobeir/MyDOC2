@@ -11,12 +11,16 @@ CONFIG += c++17
 SOURCES += \
     appointmentswidget.cpp \
     assistantdoctorsdialog.cpp \
+    assistantengine.cpp \
+    assistantpanel.cpp \
+    assistanttext.cpp \
     cabinetconfig.cpp \
     changepassworddialog.cpp \
     consultationsessiondialog.cpp \
     consultationwidget.cpp \
     databasemanager.cpp \
     emailservice.cpp \
+    homewidget.cpp \
     loginwindow.cpp \
     main.cpp \
     mainwindow.cpp \
@@ -29,6 +33,7 @@ SOURCES += \
     prescriptionprinter.cpp \
     startupsound.cpp \
     usermanagerdialog.cpp \
+    voiceinputbutton.cpp \
     voicerecorder.cpp \
     waitingroomwidget.cpp \
     whispertranscriber.cpp
@@ -36,12 +41,16 @@ SOURCES += \
 HEADERS += \
     appointmentswidget.h \
     assistantdoctorsdialog.h \
+    assistantengine.h \
+    assistantpanel.h \
+    assistanttext.h \
     cabinetconfig.h \
     changepassworddialog.h \
     consultationsessiondialog.h \
     consultationwidget.h \
     databasemanager.h \
     emailservice.h \
+    homewidget.h \
     loginwindow.h \
     mainwindow.h \
     numberparse.h \
@@ -54,6 +63,7 @@ HEADERS += \
     prescriptionprinter.h \
     startupsound.h \
     usermanagerdialog.h \
+    voiceinputbutton.h \
     voicerecorder.h \
     waitingroomwidget.h \
     whispertranscriber.h

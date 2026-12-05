@@ -23,6 +23,13 @@ class AppointmentsWidget : public QWidget
 public:
     explicit AppointmentsWidget(const QString &currentLogin, UserRole currentRole, QWidget *parent = nullptr);
 
+    // Affiche les rendez-vous d'un jour (accueil, assistant).
+    void showDate(const QDate &date);
+
+protected:
+    // Les patients et rendez-vous ont pu changer ailleurs dans l'application.
+    void showEvent(QShowEvent *event) override;
+
 private slots:
     void onDateSelected(const QDate &date);
     void onAddAppointmentClicked();

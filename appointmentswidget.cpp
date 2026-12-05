@@ -37,6 +37,20 @@ AppointmentsWidget::AppointmentsWidget(const QString &currentLogin, UserRole cur
     calendar->setFocus();
 }
 
+void AppointmentsWidget::showDate(const QDate &date)
+{
+    calendar->setSelectedDate(date);
+    onDateSelected(date);
+}
+
+void AppointmentsWidget::showEvent(QShowEvent *event)
+{
+    QWidget::showEvent(event);
+    refreshPatientCombo(patientCombo->currentData().toInt());
+    refreshCalendarHighlights();
+    refreshAppointmentsForSelectedDate();
+}
+
 QList<UserRecord> AppointmentsWidget::visibleDoctors() const
 {
     QList<UserRecord> result;

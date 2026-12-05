@@ -21,8 +21,16 @@ class PatientFileWidget : public QWidget
 public:
     explicit PatientFileWidget(const QString &currentLogin, UserRole currentRole, QWidget *parent = nullptr);
 
+    // Vide la recherche et place le curseur dedans.
+    void focusSearch();
+    void selectPatient(int patientId);
+
 signals:
     void addedToWaitingRoom(const QDate &date, const QString &doctorLogin);
+
+protected:
+    // Un patient a pu être créé ailleurs (accueil, agenda).
+    void showEvent(QShowEvent *event) override;
 
 private slots:
     void onSearchTextChanged(const QString &text);
