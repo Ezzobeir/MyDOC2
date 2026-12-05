@@ -1,0 +1,24 @@
+; Informations du cabinet : écran de connexion et en-tête des ordonnances de MyDoc.
+; Copiez ce fichier sous le nom cabinet.ini dans %APPDATA%\MyDoc (à côté de cabinet.db), puis complétez-le.
+; Enregistrez-le en UTF-8. Une ligne vide ou absente n'apparaît pas sur l'ordonnance.
+
+[Cabinet]
+Nom=
+Adresse=
+Ville=
+Telephone=
+; Valeurs par défaut pour tous les médecins
+Specialite=
+NumeroOrdre=
+; A5 (par défaut) ou A4
+Format=A5
+; Écran de connexion. Dans les chemins, utilisez des / (jamais de \).
+; Logo : image PNG ou JPG (chemin complet, ou nom du fichier placé à côté de cabinet.ini)
+Logo=
+; Son d'accueil : vide = carillon intégré, non = silencieux, ou chemin d'un fichier .wav
+Son=
+
+; Facultatif : une section par médecin, nommée comme son login, remplace Specialite et NumeroOrdre.
+; [dr.dupont]
+; Specialite=Pédiatrie
+; NumeroOrdre=12345

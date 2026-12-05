@@ -3,10 +3,16 @@
 #include "ollamaclient.h"
 #include "numberparse.h"
 #include "prescriptiondialog.h"
+#include "voicerecorder.h"
+#include "whispertranscriber.h"
 
+#include <QCoreApplication>
 #include <QDate>
 #include <QDateTime>
+#include <QDir>
+#include <QFile>
 #include <QFileInfo>
+#include <QTimer>
 #include <QFormLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
@@ -146,8 +152,8 @@ void ConsultationSessionDialog::setupUi()
 
     QLabel *assistantNote = new QLabel(
         "Dictez ou écrivez les informations à reporter. Le traitement est effectué localement par Ollama : "
-        "rien ne quitte ce poste et aucune identité de patient n'est transmise au modèle. Relisez toujours "
-        "avant d'enregistrer.",
+        "rien ne quitte ce poste et aucune identité de patient n'est transmise au modèle. La voix est transcrite "
+        "sur ce poste, puis l'audio est effacé. Relisez toujours avant d'envoyer et d'enregistrer.",
         this);
     assistantNote->setWordWrap(true);
     assistantNote->setStyleSheet("color: #6B7280; font-size: 9pt;");
@@ -162,8 +168,26 @@ void ConsultationSessionDialog::setupUi()
     chatSendButton->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
     connect(chatSendButton, &QPushButton::clicked, this, &ConsultationSessionDialog::onAssistantSendClicked);
 
+    // Saisie vocale : le texte reconnu est placé dans le champ, le médecin le relit avant d'envoyer.
+    m_recorder = new VoiceRecorder(this);
+    m_transcriber = new WhisperTranscriber(this);
+    connect(m_transcriber, &WhisperTranscriber::transcribed, this, &ConsultationSessionDialog::onVoiceTranscribed);
+    connect(m_transcriber, &WhisperTranscriber::failed, this, &ConsultationSessionDialog::onVoiceFailed);
+
+    m_recordingLimit = new QTimer(this);
+    m_recordingLimit->setSingleShot(true);
+    m_recordingLimit->setInterval(60000);
+    connect(m_recordingLimit, &QTimer::timeout, this, &ConsultationSessionDialog::stopRecording);
+
+    voiceButton = new QPushButton(this);
+    voiceButton->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
+    voiceButton->setVisible(VoiceRecorder::isSupported());
+    connect(voiceButton, &QPushButton::clicked, this, &ConsultationSessionDialog::onVoiceClicked);
+    resetVoiceButton();
+
     QHBoxLayout *chatInputLayout = new QHBoxLayout;
     chatInputLayout->addWidget(chatInput);
+    chatInputLayout->addWidget(voiceButton);
     chatInputLayout->addWidget(chatSendButton);
 
     QVBoxLayout *chatLayout = new QVBoxLayout;
@@ -177,6 +201,11 @@ void ConsultationSessionDialog::setupUi()
     rootLayout->addLayout(chatLayout, 2);
 
     setLayout(rootLayout);
+
+    // Pas de bouton par défaut : sinon Entrée dans un champ (ou dans le chat) ouvre aussi l'ordonnance.
+    for (QPushButton *button : {prescriptionButton, finishButton, interruptButton, chatSendButton, voiceButton}) {
+        button->setAutoDefault(false);
+    }
     resize(1020, 720);
 }
 
@@ -296,9 +325,85 @@ void ConsultationSessionDialog::onAssistantFailed(const QString &message)
     appendChat("Assistant", message);
 }
 
+void ConsultationSessionDialog::onVoiceClicked()
+{
+    if (m_recorder->isRecording()) {
+        stopRecording();
+        return;
+    }
+
+    // Vérifié avant de parler, pour ne pas faire dicter inutilement.
+    QString problem = m_transcriber->configurationProblem();
+    if (!problem.isEmpty() || !m_recorder->start(problem)) {
+        appendChat("Assistant", problem);
+        return;
+    }
+
+    voiceButton->setText("⏹ Arrêter");
+    voiceButton->setStyleSheet("background-color: #B91C1C;");
+    m_recordingLimit->start();
+}
+
+void ConsultationSessionDialog::stopRecording()
+{
+    if (!m_recorder->isRecording()) {
+        return;
+    }
+    m_recordingLimit->stop();
+
+    const QString wavPath =
+        QDir::temp().filePath(QString("mydoc-voix-%1.wav").arg(QCoreApplication::applicationPid()));
+    QString errorMessage;
+    if (!m_recorder->stop(wavPath, errorMessage)) {
+        QFile::remove(wavPath);
+        onVoiceFailed(errorMessage);
+        return;
+    }
+
+    // Sur un silence, Whisper invente du texte : on ne le lui envoie pas.
+    const double level = VoiceRecorder::peakLevel(wavPath);
+    if (level >= 0 && level < 0.015) {
+        QFile::remove(wavPath);
+        onVoiceFailed("Aucun son capté. Vérifiez le micro et son volume dans les paramètres de Windows.");
+        return;
+    }
+
+    voiceButton->setStyleSheet(QString());
+    voiceButton->setText("Transcription…");
+    voiceButton->setEnabled(false);
+    m_transcriber->transcribe(wavPath);
+}
+
+void ConsultationSessionDialog::resetVoiceButton()
+{
+    voiceButton->setStyleSheet(QString());
+    voiceButton->setText("🎤 Parler");
+    voiceButton->setEnabled(true);
+}
+
+void ConsultationSessionDialog::onVoiceTranscribed(const QString &text)
+{
+    resetVoiceButton();
+    if (text.isEmpty()) {
+        appendChat("Assistant", "Aucune parole reconnue. Réessayez.");
+        return;
+    }
+
+    // Ajouté à la suite de ce qui est déjà saisi, sans envoi automatique.
+    const QString existing = chatInput->text().trimmed();
+    chatInput->setText(existing.isEmpty() ? text : existing + " " + text);
+    chatInput->setFocus();
+}
+
+void ConsultationSessionDialog::onVoiceFailed(const QString &message)
+{
+    resetVoiceButton();
+    appendChat("Assistant", message);
+}
+
 void ConsultationSessionDialog::onPrescriptionClicked()
 {
-    PrescriptionDialog dialog(m_patient, m_doctorLogin, this);
+    PrescriptionDialog dialog(m_patient, m_doctorLogin, weightEdit->text(), this);
     if (dialog.exec() != QDialog::Accepted) {
         return;
     }
@@ -311,13 +416,19 @@ void ConsultationSessionDialog::onPrescriptionClicked()
 
 void ConsultationSessionDialog::onInterruptClicked()
 {
+    reject();
+}
+
+void ConsultationSessionDialog::reject()
+{
     QString message = "Interrompre la consultation ? Les informations saisies ne seront pas enregistrées.";
     if (prescriptionsList->count() > 0) {
         message += "\n\nLes ordonnances déjà enregistrées restent dans le dossier du patient.";
     }
 
-    if (QMessageBox::question(this, "Consultation", message) == QMessageBox::Yes) {
-        reject();
+    if (QMessageBox::question(this, "Consultation", message, QMessageBox::Yes | QMessageBox::No,
+                              QMessageBox::No) == QMessageBox::Yes) {
+        QDialog::reject();
     }
 }
 

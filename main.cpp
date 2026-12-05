@@ -118,7 +118,7 @@ int main(int argc, char *argv[])
     }
 
     LoginWindow w;
-    w.setFixedSize(380, 260);
+    w.startLoading();
     w.show();
 
     return a.exec();

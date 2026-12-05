@@ -127,7 +127,6 @@ void MainWindow::onLogoutClicked()
 {
     LoginWindow *loginWindow = new LoginWindow();
     loginWindow->setAttribute(Qt::WA_DeleteOnClose);
-    loginWindow->setFixedSize(380, 260);
     loginWindow->show();
 
     close();

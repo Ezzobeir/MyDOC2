@@ -1,4 +1,4 @@
-QT       += core gui sql network
+QT       += core gui sql network printsupport
 
 greaterThan(QT_MAJOR_VERSION, 4): QT += widgets
 
@@ -11,6 +11,7 @@ CONFIG += c++17
 SOURCES += \
     appointmentswidget.cpp \
     assistantdoctorsdialog.cpp \
+    cabinetconfig.cpp \
     changepassworddialog.cpp \
     consultationsessiondialog.cpp \
     consultationwidget.cpp \
@@ -25,12 +26,17 @@ SOURCES += \
     patientfolder.cpp \
     preconsultationdialog.cpp \
     prescriptiondialog.cpp \
+    prescriptionprinter.cpp \
+    startupsound.cpp \
     usermanagerdialog.cpp \
-    waitingroomwidget.cpp
+    voicerecorder.cpp \
+    waitingroomwidget.cpp \
+    whispertranscriber.cpp
 
 HEADERS += \
     appointmentswidget.h \
     assistantdoctorsdialog.h \
+    cabinetconfig.h \
     changepassworddialog.h \
     consultationsessiondialog.h \
     consultationwidget.h \
@@ -45,11 +51,18 @@ HEADERS += \
     patientfolder.h \
     preconsultationdialog.h \
     prescriptiondialog.h \
+    prescriptionprinter.h \
+    startupsound.h \
     usermanagerdialog.h \
-    waitingroomwidget.h
+    voicerecorder.h \
+    waitingroomwidget.h \
+    whispertranscriber.h
 
 FORMS += \
     mainwindow.ui
+
+# Son d'accueil (PlaySound) et enregistrement du micro (MCI).
+win32: LIBS += -lwinmm
 
 
 

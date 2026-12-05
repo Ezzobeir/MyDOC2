@@ -9,12 +9,18 @@
 #include <QLineEdit>
 #include <QLabel>
 
+class QStackedWidget;
+
 class LoginWindow : public QWidget
 {
     Q_OBJECT
 
 public:
     LoginWindow(QWidget *parent = nullptr);
+
+    // Affiche l'écran « Chargement en cours » avec le son d'accueil, puis la page de connexion.
+    // Sans cet appel (déconnexion), la fenêtre s'ouvre directement sur la connexion.
+    void startLoading();
 
     /*bool checkLogin();
     bool checkPwd();
@@ -36,7 +42,15 @@ private slots:
 
 private:
     void setupUi();
+    QWidget *createLoadingPage();
+    QWidget *createLoginPage();
+    void showLoginPage();
     //void setupStateMachine();
+
+    QStackedWidget *pages;
+    QWidget *loadingPage;
+    QWidget *loginPage;
+    class QProgressBar *progressBar;
 
     QLineEdit *loginEdit;
     QLineEdit *pwdEdit;
